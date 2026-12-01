@@ -214,12 +214,25 @@
     }
   }
 
+  function updateRealClock() {
+    const now = new Date();
+    const h24 = now.getHours();
+    const m = String(now.getMinutes()).padStart(2, "0");
+    const s = String(now.getSeconds()).padStart(2, "0");
+    const h12 = String(h24 % 12 || 12).padStart(2, "0");
+    const period = h24 < 12 ? "PG" : (h24 < 19 ? "PTG" : "MLM");
+    clockDisplay.textContent = `${h12}:${m}:${s} ${period}`;
+  }
+
   // --- UI Helpers ---
   function applyThemeUI() {
     document.body.classList.toggle("night", isNight);
     themeToggle.textContent = isNight ? "☀️ Mod Siang" : "🌙 Mod Malam";
-    clockDisplay.textContent = isNight ? "09:30 MLM" : "10:15 PG";
+    updateRealClock();
   }
+
+  updateRealClock();
+  setInterval(updateRealClock, 1000);
 
   function isAgentBusy(agent) {
     return Boolean(agent.task) && (agent.state === "busy" || agent.state === "walking_to_desk");
