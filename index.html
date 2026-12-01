@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pejabat Maya 2D — 5 Ejen Peribadi</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="pixel-badge">2D</span>
+        <div>
+          <h1>Pejabat Maya Ejen</h1>
+          <p class="subtitle">Klik mana-mana ejen untuk lihat profil &amp; beri tugasan</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div id="status-summary" class="status-pills" aria-label="Status ejen"></div>
+        <button id="theme-toggle" class="pixel-btn" type="button" title="Tukar tema Siang atau Malam">
+          🌙 Mod Malam
+        </button>
+      </div>
+    </header>
+
+    <main class="stage-wrap">
+      <canvas id="office-canvas" width="960" height="540"></canvas>
+      <div class="hint-bar">
+        <span>💡 Tip: Klik ejen di pejabat atau pilih dari bar status di atas.</span>
+        <span id="clock-display">09:00 PG</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- Kad Profil & Tugasan Ejen -->
+  <div id="agent-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-name">
+    <div class="modal-card">
+      <button id="modal-close" class="close-btn" type="button" aria-label="Tutup">✕</button>
+
+      <div class="modal-header">
+        <canvas id="avatar-preview" width="72" height="72"></canvas>
+        <div>
+          <h2 id="modal-name">Nama Ejen</h2>
+          <p id="modal-role" class="role-text">Kepakaran</p>
+          <span id="modal-status-badge" class="status-badge">Sedia</span>
+        </div>
+      </div>
+
+      <p id="modal-quote" class="quote-box"></p>
+
+      <div class="task-section">
+        <label for="task-input">Beri Tugasan Ringkas:</label>
+        <div class="task-row">
+          <input id="task-input" type="text" maxlength="48" placeholder="Contoh: Sediakan draf surat rasmi..." />
+          <button id="assign-btn" class="pixel-btn primary" type="button">Beri Tugasan</button>
+        </div>
+
+        <div id="active-task-box" class="active-task hidden">
+          <div>
+            <small>Tugasan Aktif:</small>
+            <strong id="active-task-text"></strong>
+          </div>
+          <button id="complete-btn" class="pixel-btn success" type="button">✓ Selesai</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
