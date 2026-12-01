@@ -24,6 +24,7 @@
   const completeBtn = document.getElementById("complete-btn");
 
   const STORAGE_KEY = "pejabat_maya_ejen_v2";
+  const isLiveServer = window.location.protocol.startsWith("http");
 
   let isNight = false;
   let selectedAgentId = null;
@@ -276,6 +277,68 @@
     selectedAgentId = null;
   }
 
+  // --- Selaras LIVE dengan server.js (jika dibuka via http://) ---
+  function postStatusToServer(agentId, status, task = "") {
+    if (!isLiveServer) return;
+    fetch("/api/status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ agent: agentId, status, task })
+    }).catch(() => {});
+  }
+
+  function applyRemoteStatus(remote) {
+    let changed = false;
+    agents.forEach(agent => {
+      const entry = remote[agent.id];
+      if (!entry) return;
+      const wantBusy = entry.status === "busy";
+      const remoteTask = wantBusy ? (entry.task || "Sedang bertugas...") : "";
+      const currentlyBusy = isAgentBusy(agent);
+
+      if (wantBusy && (!currentlyBusy || agent.task !== remoteTask)) {
+        agent.task = remoteTask;
+        agent.spotId = null;
+        agent.activity = "work";
+        if (agent.state !== "busy") {
+          agent.state = "walking_to_desk";
+          agent.target = { x: agent.desk.x, y: agent.desk.y + 28 };
+          agent.bubbleText = `${agent.busyIcon} OTW ke meja!`;
+          agent.bubbleTimer = 120;
+        }
+        changed = true;
+      } else if (!wantBusy && currentlyBusy) {
+        agent.task = "";
+        const spot = pickFreeLoungeSpot(agent.id);
+        agent.spotId = spot.id;
+        agent.activity = spot.activity;
+        agent.state = "walking_to_lounge";
+        agent.target = { x: spot.x, y: spot.y };
+        agent.bubbleText = "✅ Siap! Jom rehat~";
+        agent.bubbleTimer = 140;
+        changed = true;
+      }
+    });
+
+    if (changed) {
+      renderStatusPills();
+      if (selectedAgentId) {
+        const active = agents.find(a => a.id === selectedAgentId);
+        if (active) updateModalTaskUI(active);
+      }
+    }
+  }
+
+  function pollServerStatus() {
+    if (!isLiveServer) return;
+    fetch("/api/status", { cache: "no-store" })
+      .then(res => (res.ok ? res.json() : null))
+      .then(data => {
+        if (data) applyRemoteStatus(data);
+      })
+      .catch(() => {});
+  }
+
   function assignTask() {
     const agent = agents.find(a => a.id === selectedAgentId);
     if (!agent) return;
@@ -296,6 +359,7 @@
     updateModalTaskUI(agent);
     renderStatusPills();
     saveState();
+    postStatusToServer(agent.id, "busy", text);
   }
 
   function completeTask() {
@@ -313,6 +377,7 @@
     updateModalTaskUI(agent);
     renderStatusPills();
     saveState();
+    postStatusToServer(agent.id, "idle", "");
   }
 
   // --- Lukisan Pixel Art Helpers ---
@@ -899,7 +964,16 @@
   completeBtn.addEventListener("click", completeTask);
 
   // Mula!
-  loadState();
+  if (!isLiveServer) {
+    loadState();
+  } else {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      if (typeof saved.isNight === "boolean") isNight = saved.isNight;
+    } catch (_) {}
+    pollServerStatus();
+    setInterval(pollServerStatus, 1000);
+  }
   applyThemeUI();
   renderStatusPills();
   loop();
