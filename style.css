@@ -170,8 +170,9 @@ body {
 .stage-wrap {
   background: var(--surface);
   border: 3px solid var(--border);
-  box-shadow: 6px 6px 0 var(--shadow);
-  padding: 10px;
+  box-shadow: 0 14px 28px var(--shadow), 6px 6px 0 var(--shadow);
+  padding: 12px;
+  perspective: 1100px;
 }
 
 #office-canvas {
@@ -182,6 +183,9 @@ body {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
   background: #2b241d;
+  transform-style: preserve-3d;
+  transition: transform 0.16s ease-out, box-shadow 0.2s ease-out;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
 }
 
 .hint-bar {

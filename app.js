@@ -6,6 +6,7 @@
 
   // UI elements
   const themeToggle = document.getElementById("theme-toggle");
+  const tiltToggle = document.getElementById("tilt-toggle");
   const statusSummary = document.getElementById("status-summary");
   const clockDisplay = document.getElementById("clock-display");
 
@@ -27,6 +28,7 @@
   const isLiveServer = window.location.protocol.startsWith("http");
 
   let isNight = false;
+  let is3DTilt = true;
   let selectedAgentId = null;
   let hoveredAgentId = null;
   let tick = 0;
@@ -393,10 +395,35 @@
     postStatusToServer(agent.id, "idle", "");
   }
 
-  // --- Lukisan Pixel Art Helpers ---
+  // --- Lukisan Pixel Art & 3D Helpers ---
   function px(c, x, y, w, h, color) {
     c.fillStyle = color;
     c.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  }
+
+  function softShadow(c, cx, cy, rx, ry, alpha = 0.28) {
+    c.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+    c.beginPath();
+    c.ellipse(Math.round(cx), Math.round(cy), rx, ry, 0, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // Lukis bongkah 3D (permukaan atas + sisi depan timbul + sorotan tepi)
+  function box3D(c, x, y, w, h, depth, topColor, frontColor, sideColor) {
+    // Bayang lembut jatuh ke kanan-bawah
+    px(c, x + 5, y + h + depth - 2, w, 6, "rgba(0, 0, 0, 0.22)");
+    // Sisi depan (ketebalan 3D)
+    px(c, x, y + h, w, depth, frontColor);
+    // Sisi kanan kecil untuk dimensi
+    if (sideColor) {
+      px(c, x + w - 4, y + h, 4, depth, sideColor);
+      px(c, x + w - 3, y, 3, h, sideColor);
+    }
+    // Permukaan atas
+    px(c, x, y, w, h, topColor);
+    // Sorotan cahaya di bahagian atas-kiri
+    px(c, x, y, w, 2, "rgba(255, 255, 255, 0.22)");
+    px(c, x, y, 2, h, "rgba(255, 255, 255, 0.14)");
   }
 
   function drawAvatarPreview(agent) {
@@ -405,11 +432,18 @@
     drawCharacter(avatarCtx, 36, 56, agent, 2.2, false, true);
   }
 
-  // --- Lukis Persekitaran Pejabat & Ruang Rehat ---
+  // --- Lukis Persekitaran Pejabat & Ruang Rehat (Berdimensi 3D) ---
   function drawBackground() {
-    // Dinding atas
-    px(ctx, 0, 0, W, 114, isNight ? "#222b42" : "#dfd3be");
-    px(ctx, 0, 110, W, 6, isNight ? "#141a2b" : "#8c745c");
+    // Dinding atas dengan gradien cahaya 3D
+    const wallGrad = ctx.createLinearGradient(0, 0, 0, 114);
+    wallGrad.addColorStop(0, isNight ? "#1a2236" : "#ebe1cf");
+    wallGrad.addColorStop(1, isNight ? "#28334f" : "#d4c4ab");
+    ctx.fillStyle = wallGrad;
+    ctx.fillRect(0, 0, W, 114);
+
+    // Papan skirting 3D di bawah dinding
+    px(ctx, 0, 108, W, 8, isNight ? "#141a2b" : "#7c6550");
+    px(ctx, 0, 108, W, 2, isNight ? "#334155" : "#a88f76");
 
     // 2 Tingkap besar + Papan Putih di tengah
     drawWindow(70, 16, 220, 76);
@@ -432,12 +466,26 @@
       }
     }
 
-    // Sempadan & Lantai Ruang Rehat (bawah: y 348..540)
-    px(ctx, 0, 344, W, 6, isNight ? "#475569" : "#7c5c43");
-    px(ctx, 0, 350, W, H - 350, isNight ? "#1e273a" : "#d8c7b0");
+    // Bayang dinding atas jatuh ke atas lantai (kesan kedalaman 3D)
+    const wallShadow = ctx.createLinearGradient(0, 116, 0, 138);
+    wallShadow.addColorStop(0, "rgba(0, 0, 0, 0.28)");
+    wallShadow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = wallShadow;
+    ctx.fillRect(0, 116, W, 22);
+
+    // Dinding sisi kiri & kanan berperspektif (kesan kotak bilik 3D)
+    ctx.fillStyle = isNight ? "rgba(10, 15, 28, 0.45)" : "rgba(92, 68, 48, 0.22)";
+    ctx.fillRect(0, 0, 10, H);
+    ctx.fillStyle = isNight ? "rgba(10, 15, 28, 0.55)" : "rgba(92, 68, 48, 0.28)";
+    ctx.fillRect(W - 10, 0, 10, H);
+
+    // Sempadan 3D timbul & Lantai Ruang Rehat (bawah: y 348..540)
+    px(ctx, 0, 342, W, 4, isNight ? "#64748b" : "#a37e5e");
+    px(ctx, 0, 346, W, 6, isNight ? "#1e293b" : "#5e4633");
+    px(ctx, 0, 352, W, H - 352, isNight ? "#1e273a" : "#d8c7b0");
 
     // Corak lantai lembut Ruang Rehat
-    for (let y = 350; y < H; y += 20) {
+    for (let y = 352; y < H; y += 20) {
       for (let x = 0; x < W; x += 20) {
         if (((x + y) / 20) % 2 === 0) {
           px(ctx, x, y, 20, 20, isNight ? "rgba(255,255,255,0.03)" : "rgba(120,90,60,0.06)");
@@ -445,12 +493,12 @@
       }
     }
 
-    // Label zon kecil
-    px(ctx, 14, 356, 118, 18, isNight ? "#0f172a" : "#5e4633");
+    // Label zon kecil timbul 3D
+    box3D(ctx, 16, 358, 118, 16, 3, isNight ? "#1e293b" : "#6b503b", isNight ? "#0f172a" : "#3f2e21");
     ctx.fillStyle = "#fef3c7";
     ctx.font = "bold 10px monospace";
     ctx.textAlign = "left";
-    ctx.fillText("🛋️ RUANG REHAT", 22, 369);
+    ctx.fillText("🛋️ RUANG REHAT", 24, 370);
 
     // Perabot Ruang Rehat
     drawCoffeeAndSnackZone(44, 390);
@@ -519,139 +567,166 @@
     px(ctx, x + 178, y + 16, 12, 52, "#ec4899");
   }
 
-  // --- Perabot Ruang Rehat ---
+  // --- Perabot Ruang Rehat (3D Extruded) ---
   function drawCoffeeAndSnackZone(x, y) {
-    // Meja kopi & snek panjang
-    px(ctx, x, y + 26, 210, 44, isNight ? "#3f2e25" : "#7c5338");
-    px(ctx, x + 4, y + 30, 202, 36, isNight ? "#4f3a2e" : "#996847");
+    // Meja kopi & snek panjang 3D
+    box3D(
+      ctx,
+      x, y + 24, 210, 36, 12,
+      isNight ? "#594234" : "#a3704d",
+      isNight ? "#3b2b22" : "#6e4930",
+      isNight ? "#2b1f18" : "#543723"
+    );
 
-    // Mesin kopi di kiri meja
-    px(ctx, x + 14, y + 4, 30, 32, "#334155");
-    px(ctx, x + 18, y + 8, 22, 10, "#1e293b");
-    px(ctx, x + 20, y + 20, 16, 12, "#0f172a");
-    px(ctx, x + 36, y + 10, 4, 4, tick % 60 < 30 ? "#22c55e" : "#86efac");
+    // Mesin kopi 3D di kiri meja
+    box3D(ctx, x + 14, y + 2, 30, 22, 10, "#475569", "#1e293b", "#0f172a");
+    px(ctx, x + 18, y + 6, 22, 8, "#0f172a");
+    px(ctx, x + 20, y + 18, 16, 10, "#0f172a");
+    px(ctx, x + 36, y + 8, 4, 4, tick % 60 < 30 ? "#22c55e" : "#86efac");
 
     // Cawan kopi & wap
-    px(ctx, x + 54, y + 24, 12, 10, "#f8fafc");
-    px(ctx, x + 58, y + (tick % 40 < 20 ? 15 : 12), 3, 5, "rgba(255,255,255,0.65)");
+    box3D(ctx, x + 54, y + 20, 12, 6, 6, "#ffffff", "#cbd5e1");
+    px(ctx, x + 58, y + (tick % 40 < 20 ? 12 : 9), 3, 5, "rgba(255,255,255,0.65)");
 
     // Pinggan donat & snek di kanan meja
-    px(ctx, x + 115, y + 36, 36, 20, "#f8fafc");
-    px(ctx, x + 121, y + 40, 10, 10, "#f472b6"); // donat pink
-    px(ctx, x + 124, y + 43, 4, 4, "#f8fafc");
-    px(ctx, x + 136, y + 40, 10, 10, "#d97706"); // donat coklat
-    px(ctx, x + 139, y + 43, 4, 4, "#f8fafc");
+    box3D(ctx, x + 115, y + 32, 36, 18, 3, "#f8fafc", "#cbd5e1");
+    px(ctx, x + 121, y + 36, 10, 10, "#f472b6");
+    px(ctx, x + 124, y + 39, 4, 4, "#f8fafc");
+    px(ctx, x + 136, y + 36, 10, 10, "#d97706");
+    px(ctx, x + 139, y + 39, 4, 4, "#f8fafc");
 
-    // Kotak pizza / snek
-    px(ctx, x + 162, y + 34, 32, 24, "#fde68a");
-    px(ctx, x + 166, y + 38, 24, 16, "#f59e0b");
-    px(ctx, x + 172, y + 42, 5, 5, "#ef4444");
-    px(ctx, x + 181, y + 46, 5, 5, "#ef4444");
+    // Kotak pizza / snek 3D
+    box3D(ctx, x + 162, y + 30, 32, 20, 5, "#fde68a", "#d97706");
+    px(ctx, x + 166, y + 34, 24, 12, "#f59e0b");
+    px(ctx, x + 172, y + 37, 5, 5, "#ef4444");
+    px(ctx, x + 181, y + 40, 5, 5, "#ef4444");
   }
 
   function drawTvAndGameZone(x, y) {
-    // Karpet zon game
+    // Karpet zon game dengan tepi timbul halus
     px(ctx, x - 18, y + 66, 306, 94, isNight ? "#26334d" : "#c05638");
     px(ctx, x - 10, y + 74, 290, 78, isNight ? "#324466" : "#db7553");
+    px(ctx, x - 18, y + 158, 306, 3, "rgba(0,0,0,0.22)");
 
-    // Kabinet TV
-    px(ctx, x + 42, y + 24, 186, 30, isNight ? "#1e293b" : "#4a3728");
-    px(ctx, x + 46, y + 28, 178, 22, isNight ? "#334155" : "#6b4f3a");
+    // Kabinet TV 3D
+    box3D(
+      ctx,
+      x + 42, y + 22, 186, 22, 12,
+      isNight ? "#334155" : "#755740",
+      isNight ? "#1e293b" : "#4a3728",
+      isNight ? "#0f172a" : "#36271c"
+    );
 
-    // TV Besar Beranimasi
-    px(ctx, x + 66, y - 6, 138, 42, "#0f172a");
-    px(ctx, x + 70, y - 2, 130, 34, "#1e1b4b");
+    // TV Besar Beranimasi 3D
+    box3D(ctx, x + 66, y - 8, 138, 36, 6, "#1e293b", "#0f172a", "#020617");
+    px(ctx, x + 70, y - 4, 130, 30, "#1e1b4b");
 
     // Animasi mini-game / warna bergerak pada skrin TV
     const ballX = x + 78 + Math.abs(((tick * 2) % 210) - 105);
-    const ballY = y + 4 + Math.abs(((tick * 1.4) % 44) - 22);
-    px(ctx, x + 74, y + 4 + Math.sin(tick * 0.1) * 8 + 8, 5, 12, "#38bdf8");
-    px(ctx, x + 190, y + 4 + Math.cos(tick * 0.12) * 8 + 8, 5, 12, "#f472b6");
+    const ballY = y + 2 + Math.abs(((tick * 1.4) % 40) - 20);
+    px(ctx, x + 74, y + 2 + Math.sin(tick * 0.1) * 7 + 7, 5, 12, "#38bdf8");
+    px(ctx, x + 190, y + 2 + Math.cos(tick * 0.12) * 7 + 7, 5, 12, "#f472b6");
     px(ctx, ballX, ballY, 6, 6, "#fde047");
 
-    // Konsol game di atas kabinet
-    px(ctx, x + 52, y + 34, 26, 10, "#f8fafc");
-    px(ctx, x + 56, y + 36, 18, 4, "#0f172a");
-    px(ctx, x + 74, y + 36, 3, 3, "#38bdf8");
+    // Konsol game 3D di atas kabinet
+    box3D(ctx, x + 52, y + 30, 26, 8, 4, "#f8fafc", "#cbd5e1");
+    px(ctx, x + 56, y + 32, 18, 4, "#0f172a");
+    px(ctx, x + 74, y + 32, 3, 3, "#38bdf8");
 
-    // 2 Kusyen / Beanbag di depan TV (untuk spot game & tv)
-    px(ctx, x + 58, y + 102, 44, 30, isNight ? "#4c1d95" : "#7c3aed");
-    px(ctx, x + 64, y + 106, 32, 20, isNight ? "#6d28d9" : "#8b5cf6");
-
-    px(ctx, x + 168, y + 102, 44, 30, isNight ? "#155e75" : "#0891b2");
-    px(ctx, x + 174, y + 106, 32, 20, isNight ? "#0e7490" : "#06b6d4");
+    // 2 Kusyen / Beanbag 3D di depan TV
+    box3D(ctx, x + 58, y + 100, 44, 24, 8, isNight ? "#6d28d9" : "#8b5cf6", isNight ? "#4c1d95" : "#6d28d9");
+    box3D(ctx, x + 168, y + 100, 44, 24, 8, isNight ? "#0e7490" : "#06b6d4", isNight ? "#155e75" : "#0e7490");
   }
 
   function drawLoungeSofa(x, y) {
-    // Sofa empuk untuk tidur / rehat
-    px(ctx, x, y, 165, 58, isNight ? "#312e81" : "#4f46e5");
-    px(ctx, x + 10, y + 10, 145, 38, isNight ? "#4338ca" : "#6366f1");
-    // Bantal tidur di sebelah kiri sofa
-    px(ctx, x + 16, y + 16, 28, 22, "#fef3c7");
-    px(ctx, x + 20, y + 20, 20, 14, "#fde68a");
+    // Sofa empuk 3D untuk tidur / rehat
+    box3D(
+      ctx,
+      x, y, 165, 44, 16,
+      isNight ? "#4338ca" : "#6366f1",
+      isNight ? "#312e81" : "#4338ca",
+      isNight ? "#1e1b4b" : "#312e81"
+    );
+    // Penyandar belakang timbul 3D
+    box3D(
+      ctx,
+      x, y - 10, 165, 12, 6,
+      isNight ? "#4f46e5" : "#818cf8",
+      isNight ? "#3730a3" : "#4f46e5"
+    );
+    // Bantal tidur 3D di sebelah kiri sofa
+    box3D(ctx, x + 16, y + 12, 28, 18, 5, "#fef3c7", "#f59e0b");
   }
 
   function drawPlant(x, y) {
-    px(ctx, x + 8, y + 24, 18, 16, "#b45309");
-    px(ctx, x + 5, y + 20, 24, 6, "#d97706");
-    px(ctx, x + 4, y + 6, 26, 16, isNight ? "#166534" : "#22c55e");
-    px(ctx, x + 10, y, 14, 12, isNight ? "#15803d" : "#4ade80");
+    softShadow(ctx, x + 17, y + 40, 14, 5, 0.28);
+    box3D(ctx, x + 8, y + 22, 18, 10, 8, "#d97706", "#92400e", "#78350f");
+    box3D(ctx, x + 4, y + 6, 26, 12, 5, isNight ? "#22c55e" : "#4ade80", isNight ? "#166534" : "#16a34a");
+    px(ctx, x + 10, y, 14, 10, isNight ? "#15803d" : "#86efac");
   }
 
-  // --- Lukis Meja Kerja & Prop Ejen ---
+  // --- Lukis Meja Kerja & Prop Ejen (3D Extruded) ---
   function drawDesk(agent) {
     const x = agent.desk.x - 56;
     const y = agent.desk.y - 24;
     const active = agent.state === "busy";
 
-    px(ctx, x + 4, y + 48, 112, 8, "rgba(0,0,0,0.22)");
-    px(ctx, x, y, 112, 46, isNight ? "#47372c" : "#8d5d3c");
-    px(ctx, x + 4, y + 4, 104, 36, isNight ? "#5c4738" : "#a8734d");
-    px(ctx, x + 6, y + 44, 8, 10, "#3b281c");
-    px(ctx, x + 98, y + 44, 8, 10, "#3b281c");
+    // Kaki meja 3D
+    px(ctx, x + 6, y + 42, 8, 14, "#3b281c");
+    px(ctx, x + 98, y + 42, 8, 14, "#3b281c");
 
-    // Monitor (malap bila tiada orang, menyala terang bila bekerja)
+    // Permukaan meja 3D timbul
+    box3D(
+      ctx,
+      x, y, 112, 38, 10,
+      isNight ? "#634c3c" : "#b37c54",
+      isNight ? "#453429" : "#7d5134",
+      isNight ? "#30231b" : "#5e3b24"
+    );
+
+    // Monitor utama 3D
     const screenColor = active
       ? (tick % 16 < 8 ? "#38bdf8" : "#818cf8")
       : (isNight ? "#0f172a" : "#334155");
 
-    px(ctx, x + 38, y - 6, 36, 24, "#1e293b");
-    px(ctx, x + 41, y - 3, 30, 18, screenColor);
-    px(ctx, x + 52, y + 18, 8, 5, "#334155");
-    px(ctx, x + 40, y + 26, 32, 8, "#334155");
+    box3D(ctx, x + 38, y - 10, 36, 22, 5, "#334155", "#0f172a", "#020617");
+    px(ctx, x + 41, y - 7, 30, 16, screenColor);
+    px(ctx, x + 52, y + 17, 8, 6, "#334155");
+    // Papan kekunci 3D
+    box3D(ctx, x + 40, y + 24, 32, 7, 2, "#475569", "#1e293b");
 
     if (agent.prop === "docs") {
-      px(ctx, x + 10, y + 10, 20, 16, "#f8fafc");
-      px(ctx, x + 12, y + 14, 14, 2, "#94a3b8");
-      px(ctx, x + 82, y + 14, 18, 12, "#ef4444");
+      box3D(ctx, x + 10, y + 8, 20, 14, 4, "#f8fafc", "#cbd5e1");
+      px(ctx, x + 12, y + 12, 14, 2, "#94a3b8");
+      box3D(ctx, x + 82, y + 12, 18, 10, 4, "#ef4444", "#b91c1c");
     } else if (agent.prop === "research") {
-      px(ctx, x + 10, y + 12, 20, 14, "#10b981");
-      px(ctx, x + 12, y + 8, 18, 12, "#f59e0b");
-      px(ctx, x + 82, y + 10, 18, 18, "#f8fafc");
+      box3D(ctx, x + 10, y + 10, 20, 12, 4, "#10b981", "#047857");
+      box3D(ctx, x + 12, y + 6, 18, 10, 3, "#f59e0b", "#b45309");
+      box3D(ctx, x + 82, y + 8, 18, 16, 3, "#f8fafc", "#cbd5e1");
     } else if (agent.prop === "social") {
-      px(ctx, x + 14, y + 12, 10, 16, "#0f172a");
-      px(ctx, x + 16, y + 14, 6, 12, "#f472b6");
+      box3D(ctx, x + 14, y + 10, 10, 14, 3, "#1e293b", "#0f172a");
+      px(ctx, x + 16, y + 12, 6, 10, "#f472b6");
       px(ctx, x + 86, y + 4, 14, 14, "#fef08a");
     } else if (agent.prop === "code") {
-      px(ctx, x + 76, y - 4, 28, 22, "#1e293b");
-      px(ctx, x + 79, y - 1, 22, 16, active ? "#10b981" : "#1e293b");
-      px(ctx, x + 12, y + 18, 12, 10, "#f8fafc");
+      box3D(ctx, x + 76, y - 8, 28, 20, 5, "#334155", "#0f172a", "#020617");
+      px(ctx, x + 79, y - 5, 22, 14, active ? "#10b981" : "#1e293b");
+      box3D(ctx, x + 12, y + 16, 12, 8, 4, "#f8fafc", "#cbd5e1");
     } else if (agent.prop === "video") {
-      px(ctx, x + 10, y + 6, 18, 16, "#111827");
-      px(ctx, x + 13, y + 9, 12, 10, active ? "#ef4444" : "#450a0a");
-      px(ctx, x + 82, y + 14, 20, 12, "#38bdf8");
+      box3D(ctx, x + 10, y + 4, 18, 14, 4, "#1f2937", "#030712");
+      px(ctx, x + 13, y + 7, 12, 8, active ? "#ef4444" : "#450a0a");
+      box3D(ctx, x + 82, y + 12, 20, 10, 3, "#38bdf8", "#0369a1");
     }
 
-    // Lampu meja
-    px(ctx, x + 96, y + 26, 8, 10, "#475569");
-    px(ctx, x + 94, y + 22, 12, 6, isNight && active ? "#fde047" : "#94a3b8");
+    // Lampu meja 3D
+    px(ctx, x + 96, y + 24, 8, 10, "#475569");
+    box3D(ctx, x + 94, y + 18, 12, 6, 3, isNight && active ? "#fde047" : "#cbd5e1", isNight && active ? "#eab308" : "#64748b");
 
-    // Papan nama meja
-    px(ctx, x + 28, y + 40, 56, 12, isNight ? "#1e293b" : "#3a2e25");
+    // Papan nama meja pada sisi depan 3D
+    px(ctx, x + 28, y + 38, 56, 11, isNight ? "#1e293b" : "#3a2e25");
     ctx.fillStyle = "#fff";
     ctx.font = "bold 9px monospace";
     ctx.textAlign = "center";
-    ctx.fillText(agent.name.toUpperCase(), x + 56, y + 49);
+    ctx.fillText(agent.name.toUpperCase(), x + 56, y + 47);
   }
 
   // --- Lukis Watak Pixel Art ---
@@ -679,16 +754,18 @@
         c.arc(cx, cy - 14, 24, 0, Math.PI * 2);
         c.fill();
       }
-      px(c, cx - 10, cy + 4, 20, 5, "rgba(0,0,0,0.28)");
+      softShadow(c, cx + 2, cy + 6, 13, 5, 0.3);
     }
 
     // Kaki
     const legShift = isWalking ? Math.sin(agent.walkFrame * 0.35) * 3 * s : 0;
     px(c, x - 7 * s, y - 2 * s + legShift, 5 * s, 8 * s, "#1f2937");
-    px(c, x + 2 * s, y - 2 * s - legShift, 5 * s, 8 * s, "#1f2937");
+    px(c, x + 2 * s, y - 2 * s - legShift, 5 * s, 8 * s, "#111827");
 
-    // Badan / Baju
+    // Badan / Baju (3D shading kiri-terang, kanan-gelap)
     px(c, x - 10 * s, y - 16 * s, 20 * s, 15 * s, agent.shirt);
+    px(c, x - 10 * s, y - 16 * s, 3 * s, 15 * s, "rgba(255,255,255,0.2)");
+    px(c, x + 6 * s, y - 16 * s, 4 * s, 15 * s, "rgba(0,0,0,0.22)");
     px(c, x - 3 * s, y - 16 * s, 6 * s, 3 * s, "#f8fafc");
 
     // Tangan (ikut aktiviti)
@@ -722,9 +799,11 @@
       }
     }
 
-    // Kepala & Rambut
+    // Kepala & Rambut (3D shading)
     px(c, x - 9 * s, y - 31 * s, 18 * s, 16 * s, agent.skin);
+    px(c, x + 5 * s, y - 31 * s, 4 * s, 16 * s, "rgba(0,0,0,0.12)");
     px(c, x - 10 * s, y - 34 * s, 20 * s, 7 * s, agent.hair);
+    px(c, x - 10 * s, y - 34 * s, 20 * s, 2 * s, "rgba(255,255,255,0.18)");
     px(c, x - 10 * s, y - 29 * s, 3 * s, 5 * s, agent.hair);
     px(c, x + 7 * s, y - 29 * s, 3 * s, 5 * s, agent.hair);
 
@@ -944,6 +1023,17 @@
     const hit = findAgentAt(pos.x, pos.y);
     hoveredAgentId = hit ? hit.id : null;
     canvas.style.cursor = hit ? "pointer" : "default";
+
+    if (is3DTilt) {
+      const rx = ((pos.y / H) - 0.5) * -6;
+      const ry = ((pos.x / W) - 0.5) * 7;
+      canvas.style.transform = `rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+    }
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    hoveredAgentId = null;
+    canvas.style.transform = "rotateX(0deg) rotateY(0deg)";
   });
 
   canvas.addEventListener("click", e => {
@@ -951,6 +1041,16 @@
     const hit = findAgentAt(pos.x, pos.y);
     if (hit) openModal(hit.id);
   });
+
+  if (tiltToggle) {
+    tiltToggle.addEventListener("click", () => {
+      is3DTilt = !is3DTilt;
+      tiltToggle.textContent = is3DTilt ? "🧊 3D: ON" : "🧊 3D: OFF";
+      if (!is3DTilt) {
+        canvas.style.transform = "rotateX(0deg) rotateY(0deg)";
+      }
+    });
+  }
 
   themeToggle.addEventListener("click", () => {
     isNight = !isNight;
